@@ -17,7 +17,9 @@
  *                                        console at 9600 or 115200 baud
  *   sechsctl -d DEV flash FILE [force]      (bridge only) write the module's
  *                                        firmware through the programming
- *                                        wires (docs/ch32prog.md)
+ *                                        wires (docs/ch32prog.md); sets
+ *                                        the date in the image's
+ *                                        flashed=YYYY-MM-DD field (INFO)
  *   sechsctl -d DEV swio-id                 (bridge only) identify the module
  *                                        on the programming wires (stops and
  *                                        restarts it; writes nothing)
@@ -201,6 +203,31 @@ static int bridge_job(const char *cmd) {
     }
 }
 
+/* Machdyne BASIC reports in INFO the date its flash was written, as
+ * "flashed=YYYY-MM-DD": the image holds the field (0000-00-00 as built, or
+ * an earlier date if it was read back from a module), and it is set to
+ * today's date (UTC) here, before the image's CRC is computed. Returns 1 if
+ * the image has the field. (docs/ch32prog.md, "The flash date") */
+static int stamp_flashed(uint8_t *img, size_t n) {
+    static const char key[] = "\nflashed=";
+    size_t k = sizeof(key) - 1;
+    for (size_t i = 0; i + k + 11 <= n; i++) {
+        if (memcmp(img + i, key, k) || img[i + k + 10] != '\n') continue;
+        uint8_t *d = img + i + k;
+        int ok = 1;
+        for (int j = 0; j < 10; j++)
+            ok &= j == 4 || j == 7 ? d[j] == '-' : d[j] >= '0' && d[j] <= '9';
+        if (!ok) continue;
+        time_t t = time(0);
+        char date[11];
+        strftime(date, sizeof(date), "%Y-%m-%d", gmtime(&t));
+        memcpy(d, date, 10);
+        fprintf(stderr, "flashed=%s\n", date);
+        return 1;
+    }
+    return 0;
+}
+
 /* send a firmware image, then program it; the bridge checks it before
  * touching the module */
 static int bridge_flash(const char *path, int force) {
@@ -217,6 +244,7 @@ static int bridge_flash(const char *path, int force) {
         fprintf(stderr, "%s: not a module firmware (%zu bytes; at most 32768)\n", path, n);
         return 2;
     }
+    stamp_flashed(img, n);
     sprintf(cmd, "f %zu %08x\n", n, crc32(img, n));
     if (bridge_cmd(cmd, ans, sizeof(ans)) < 0 || strcmp(ans, "ok")) {
         fprintf(stderr, "the bridge does not take images (%s)\n", ans);

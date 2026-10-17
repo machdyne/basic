@@ -185,6 +185,28 @@ bridge sends nothing on it but SWIO. `-s` also works with `swio-id` and
    new firmware, its files and address intact. `force` skips the identity
    check of rule 4 (for other firmware).
 
+### The flash date
+
+Machdyne BASIC reports in INFO when its firmware was written:
+`flashed=2026-10-17`. The firmware image holds the field as
+`flashed=0000-00-00`, and `sechsctl flash` sets it to the computer's date
+(UTC) before it computes the image's CRC32 and sends it, so the bridge and
+rule 4 see the dated image. The file itself is not changed. An image
+without the field (other firmware, or an older release) is sent as it
+is; a module flashed some other way (a WCH-LinkE) reports 0000-00-00,
+unknown. `sechsctl info` shows the field with the rest of INFO.
+
+The date is there so that the tools can refresh old firmware. The
+CH32V003's flash is specified to keep its contents for 10 years (tRET,
+datasheet table 3-15, a minimum); writing it again restores the charge.
+Every five years is about 20 erase cycles a century, against at least
+10,000. The module's files and address, in F-RAM (LS10) or EEPROM (LS11),
+are not affected and need no refresh. Planned: when a tool reaches a
+module whose flash date is more than five years old, it offers to read
+the firmware back, check it, and write it again (`--auto-refresh YEARS`
+to do it without asking). Only the date the flash was written matters
+for that, not the module's age.
+
 If `swio-test` fails, its answer shows what was read back: `ffffffff`
 means the chip does not answer (wiring, or timing for another chip), 0 or
 "the line stayed low" means something holds the line low.

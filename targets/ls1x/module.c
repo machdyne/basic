@@ -130,9 +130,11 @@ uint8_t *sechs_regs(void) {
     return basic_regs;
 }
 
-// INFO
+// INFO. flashed= is the date the firmware was written: sechsctl flash
+// sets it in the image (docs/ch32prog.md, "The flash date"); a module
+// flashed some other way reports 0000-00-00, unknown.
 static const char info_text[] =
-    "fw=Machdyne BASIC\nmod=" ZW_MODULE "\nlang=basic\n";
+    "fw=Machdyne BASIC\nmod=" ZW_MODULE "\nlang=basic\nflashed=0000-00-00\n";
 
 uint8_t sechs_info(uint8_t i) {
     return i < sizeof(info_text) - 1 ? info_text[i] : 0;
@@ -409,11 +411,8 @@ static void pin_cfg(uint8_t i, uint32_t cfg) {
 static void adc_init(void) {
     if (adc_ready) return;
     RCC->CFGR0 &= ~(0x1F << 11);            // ADC clock: HCLK / 2
-    RCC->APB2PCENR |= RCC_APB2Periph_ADC1;
-    RCC->APB2PRSTR |= RCC_APB2Periph_ADC1;
-    RCC->APB2PRSTR &= ~RCC_APB2Periph_ADC1;
-    ADC1->RSQR1 = 0;
-    ADC1->RSQR2 = 0;
+    RCC->APB2PCENR |= RCC_APB2Periph_ADC1;  // (registers at reset values:
+                                            // one conversion, channel 0)
     ADC1->SAMPTR2 |= (7 << (3 * 5)) | (7 << (3 * 6))   // longest sampling
 #if HW_PINS > 4
         | (7 << (3 * 3)) | (7 << (3 * 4)) | (7 << (3 * 7))
@@ -508,7 +507,7 @@ int16_t hw_adc(uint8_t pin) {
 int16_t hw_adc(uint8_t pin) {
     if (pin < 3) return -1;
     adc_init();
-    ADC1->RSQR3 = pin == 3 ? 6 : 5;
+    ADC1->RSQR3 = 9 - pin;          // C (3): 6, D (4): 5
     ADC1->CTLR2 |= ADC_SWSTART;
     while (!(ADC1->STATR & ADC_EOC));
     return ADC1->RDATAR & 0x3ff;

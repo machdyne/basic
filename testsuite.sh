@@ -1443,6 +1443,11 @@ run_tool "bridge: 20KB firmware on the header's LS10 is refused (too large)" "fa
 run_tool "bridge: swio-id through the socket" "ok chip 00500500" sh -c "./sechsctl -d $PTY -s swio-id 2>/dev/null | cut -c1-16"
 run_tool "bridge: an image that is not Machdyne BASIC is refused" "fail not a Machdyne BASIC firmware (or too large)" sh -c "./sechsctl -d $PTY flash ZZFW.BIN 2>/dev/null"
 run_tool "bridge: unless forced" "ok written and verified" sh -c "./sechsctl -d $PTY flash ZZFW.BIN force 2>/dev/null"
+head -c 9000 /dev/urandom > ZZFW.BIN; printf 'xx fw=Machdyne BASIC\nmod=LS10A\nlang=basic\nflashed=0000-00-00\n' >> ZZFW.BIN
+run_tool "bridge: the flash date is set in the image" "flashed=$(date -u +%Y-%m-%d)
+ok written and verified" sh -c "./sechsctl -d $PTY flash ZZFW.BIN 2>&1 | grep -E '^(flashed|ok)'"
+head -c 9000 /dev/urandom > ZZFW.BIN; printf 'xx fw=Machdyne BASIC\nmod=LS10A\nlang=basic\nflashed=2021-03-04\n' >> ZZFW.BIN
+run_tool "bridge: and replaced in an image read back from a module" "flashed=$(date -u +%Y-%m-%d)" sh -c "./sechsctl -d $PTY flash ZZFW.BIN 2>&1 | grep '^flashed'"
 rm -f ZZFW.BIN
 run_tool "bridge: only 9600 or 115200 baud" "the bridge refused 4800 baud" ./sechsctl -d "$PTY" uart 4800
 run_tool "bridge: UART relay (the host bridge echoes)" "hello" sh -c "(printf 'hello\n'; sleep 0.3) | ./sechsctl -d $PTY uart 115200 2>/dev/null"

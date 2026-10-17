@@ -39,7 +39,7 @@ same session, so every command works over I2C too.
 |---|---|
 | address | 0x0c until changed; changed with the ADDR register (`sechsctl addr`), kept in F-RAM |
 | 0x80-0x8F | `REG 0` to `REG 15` |
-| INFO | `fw=Machdyne BASIC`, `mod=LS10A`, `lang=basic` |
+| INFO | `fw=Machdyne BASIC`, `mod=LS10A`, `lang=basic`, `flashed=` the date the firmware was written (docs/ch32prog.md, "The flash date") |
 | FAULT | 1: the program drove pins 1/2 on a bus (`ON A BUS`); 3: the program stopped with an error |
 | CONTROL | HALT stops the program (as Ctrl-C); RUN runs it; RESET restarts the module |
 | CAPS | files on the consoles, UART console, I2C console |
