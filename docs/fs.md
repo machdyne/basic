@@ -249,8 +249,9 @@ file on EEPROM; on F-RAM this does not matter.
 
 NOR flash can only clear bits; setting them back to 1 means erasing a
 whole sector (4KB). Built with `-DFS_NOR`, `fs.c` uses a layout that never
-needs to set a bit outside an erase. Used on Werkzeug, in the upper half of its
-flash (2MB, 509 blocks, on V3C).
+needs to set a bit outside an erase. Used on Werkzeug: 896KB after the
+firmware (221 blocks; docs/targets.md), or with `-DWZ_TOOLBELT=OFF` the
+upper half of its flash (2MB, 509 blocks, on V3C).
 
 **Layout.** Sector 0 holds the header (as in section 3.1, with byte 14 =
 0x00 marking the NOR layout). Sectors 1 and 2 are two directory areas.

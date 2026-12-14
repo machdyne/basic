@@ -7,7 +7,7 @@ starts, and how it is reached.
 | Target | Pins | Analog inputs | Files | Runs `BOOT.BAS` at start-up |
 |---|---|---|---|---|
 | LS10, LS11 (Sechs modules) | 1-4 (LS11 1-7) | 3, 4 (LS11 3-7) | 8KB F-RAM, EEPROM | yes |
-| Werkzeug | 1-24 | 21-24 | flash (2MB on V3C) | yes |
+| Werkzeug | 1-24 | 21-24 | flash (896KB, kept by Werkzeug Toolbelt) | yes |
 | Blaustahl | none | none | 8KB F-RAM | yes |
 | Linux | simulated 1-4 | simulated | the current directory | no |
 
@@ -174,17 +174,28 @@ mode) for itself, and while the bridge's UART mode is on (until its port is
 closed), a program cannot declare pins 3/4 (`ON A BUS`). The bridge's UART
 transmits with the RP2040's PIO, so its bit timing is exact.
 
-**Files.** The upper half of the flash, at its end, at most 2MB. The size
-is read from the flash chip (its JEDEC ID) at start-up:
+**Files.** Right after the firmware, from 128KB to 1MB of the flash
+(896KB), where [Werkzeug Toolbelt](https://github.com/machdyne/werkzeug/tree/main/firmware/toolbelt)
+keeps an app's own data: BASIC declares the area in its image
+(`bi_block_device`), so Toolbelt runs it beside its other apps and keeps
+the files while another app runs. The same `werkzeug.uf2` works without
+Toolbelt. Type `FORMAT YES` the first time. Firmware updates do not touch
+the files.
 
-| Flash | Werkzeug | Files |
+| Build (cmake) | Files | Under Toolbelt |
 |---|---|---|
-| 1MB | earlier boards | 512KB |
-| 4MB | V3C | 2MB |
-| 8MB or more | | 2MB (the last 2MB) |
+| default | 896KB at 128KB | on 4MB boards (V3C) |
+| `-DWZ_FLASH_1MB=ON` | 128KB at 128KB | on 1MB boards too |
+| `-DWZ_TOOLBELT=OFF` | the upper half of the flash, at most 2MB (as before Toolbelt): 512KB on 1MB chips, 2MB on 4MB (V3C) | refused: that is where Toolbelt's drive is |
 
-A chip that does not identify itself counts as 1MB. Type `FORMAT YES` the
-first time. Firmware updates do not touch the files.
+**Files from before Toolbelt support.** Earlier builds kept the files in
+the upper half of the flash. A Toolbelt build started without Toolbelt
+whose own area is not formatted uses them where they are and says `FILES
+IN THE OLD AREA: NOT KEPT UNDER TOOLBELT` when a terminal connects;
+`FORMAT YES` then starts the new area (empty). Copy what you want to keep
+to a computer first (`TYPE`, or `sechsctl`). Under Toolbelt the upper
+half is its drive and is never used. (Toolbelt recognises itself by its
+flash set-up code, which jumps to Toolbelt instead of the firmware.)
 
 **Start-up.** `BOOT.BAS` runs at power-on, with or without a computer. A
 terminal that connects to the BASIC port gets `///`.
@@ -196,7 +207,11 @@ SWIO, no resistor (optional RESETN on GPIO2):
 See [ch32prog.md](ch32prog.md).
 
 **Building.** `targets/werkzeug`, with the Pico SDK
-(`cmake -DPICO_BOARD=machdyne_werkzeug ..`).
+(`cmake -DPICO_BOARD=machdyne_werkzeug ..`, and the options above). The
+board file says 1MB of flash; the build allows the SDK's flash routines
+up to 16MB, since BASIC reads the real size from the chip (without this,
+the SDK stopped the firmware at `FORMAT` on a 4MB V3C with the upper-half
+layout).
 
 ## Blaustahl
 

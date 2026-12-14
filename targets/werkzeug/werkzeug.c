@@ -13,14 +13,19 @@
 #include "hardware/flash.h"
 #include "hardware/sync.h"
 #include "hardware/adc.h"
+#include "pico/binary_info.h"
 
 #include "../../basic.h"
 #include "werkzeug.h"
 #include "layout.h"
 
-// files: the upper half of the flash (at most 2MB), whose size is read
-// from the chip at start-up: see layout.h
+// files: right after the firmware, where Werkzeug Toolbelt keeps them
+// (WZ_TOOLBELT, the default), or the upper half of the flash; see layout.h
+#ifndef WZ_TOOLBELT
+#define WZ_TOOLBELT 1
+#endif
 static uint32_t fs_offset, fs_size;
+static int fs_old_area;     // a Toolbelt build using the upper half (layout.h)
 #define FS_OFFSET   fs_offset
 #define FS_SIZE     fs_size
 static void flash_layout(void);
@@ -257,21 +262,66 @@ int fs_media_erase(uint32_t a) {
    return 0;
 }
 
-int hw_fformat(void) {
-   if (!fs_size) return HW_ERR_UNSUPPORTED;
-   return fs_format_default(FS_SIZE);
-}
-
 // The flash size from its JEDEC ID; layout.h decides where the files go.
 extern char __flash_binary_end;
+static uint8_t flash_code;
+static uint32_t flash_used;
+
+#if WZ_TOOLBELT
+// the file area, for Werkzeug Toolbelt (and picotool): Toolbelt keeps it
+// while another app runs, and refuses BASIC builds that do not declare it
+bi_decl(bi_block_device(BINARY_INFO_MAKE_TAG('M', 'B'), "BASIC files",
+                        XIP_BASE + WZ_TB_FILES_OFF, WZ_TB_FILES_SIZE, NULL,
+                        BINARY_INFO_BLOCK_DEV_FLAG_READ | BINARY_INFO_BLOCK_DEV_FLAG_WRITE |
+                        BINARY_INFO_BLOCK_DEV_FLAG_PT_NONE));
+#endif
+
+static int layout_files(uint32_t *off, uint32_t *size) {
+#if WZ_TOOLBELT
+   return wz_layout_toolbelt(flash_code, flash_used, off, size);
+#else
+   return wz_layout(flash_code, flash_used, off, size);
+#endif
+}
 
 static void flash_layout(void) {
    uint8_t tx[4] = { 0x9F, 0, 0, 0 }, rx[4] = { 0 };
    uint32_t ints = save_and_disable_interrupts();
    flash_do_cmd(tx, rx, 4);
    restore_interrupts(ints);
-   uint32_t used = (uint32_t)&__flash_binary_end - XIP_BASE;
-   if (!wz_layout(rx[3], used, &fs_offset, &fs_size)) fs_offset = fs_size = 0;
+   flash_code = rx[3];
+   flash_used = (uint32_t)&__flash_binary_end - XIP_BASE;
+   if (!layout_files(&fs_offset, &fs_size)) fs_offset = fs_size = 0;
+}
+
+// Mounts the files. A Toolbelt build running without Toolbelt, whose own
+// area is not formatted, uses the upper half if an earlier build left
+// files there (never under Toolbelt: that is its drive).
+static int files_mount(void) {
+   if (fs_size && fs_mount(FS_SIZE) == FS_OK) return 1;
+#if WZ_TOOLBELT
+   uint32_t off, size, keep_off = fs_offset, keep_size = fs_size;
+   if (!wz_toolbelt_present((const uint8_t *)XIP_BASE) &&
+       wz_layout(flash_code, flash_used, &off, &size)) {
+      fs_offset = off;
+      fs_size = size;
+      if (fs_mount(FS_SIZE) == FS_OK) {
+         fs_old_area = 1;
+         return 1;
+      }
+      fs_offset = keep_off;
+      fs_size = keep_size;
+   }
+#endif
+   return 0;
+}
+
+// FORMAT YES: on the upper half, the files start over in the Toolbelt
+// area instead (empty)
+int hw_fformat(void) {
+   if (fs_old_area && layout_files(&fs_offset, &fs_size)) fs_old_area = 0;
+   if (!fs_size) return HW_ERR_UNSUPPORTED;
+   return fs_format_default(FS_SIZE);
 }
 
 // ---- start-up and the console ---------------------------------------------------
@@ -294,7 +344,7 @@ int main(void) {
     // files; BOOT.BAS runs at start-up, as on modules, with or without a
     // computer connected
     flash_layout();
-    int mounted = fs_size && fs_mount(FS_SIZE) == FS_OK;
+    int mounted = files_mount();
     if (mounted && basic_boot()) basic_yield((uint8_t *)"RUN");
 
     char buf[BUFLEN];
@@ -304,6 +354,8 @@ int main(void) {
             printf("///\r\nWerkzeug firmware " __DATE__ " " __TIME__ "\r\n");
             if (!fs_size) printf("NO ROOM FOR FILES\r\n");
             else if (!mounted) printf("NOT FORMATTED\r\n");
+            else if (fs_old_area)
+                printf("FILES IN THE OLD AREA: NOT KEPT UNDER TOOLBELT\r\n");
             n = 0;
         }
         int c = getchar_timeout_us(1000);

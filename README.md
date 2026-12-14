@@ -85,8 +85,11 @@ $ make
 
 One firmware with two USB serial ports: the BASIC console, and the Sechs
 bridge used by `sechsctl`. 24 pins (the Sechs socket, the PMOD's bottom
-row and the GPIO header, with four analog inputs), files in flash. See
-[docs/targets.md](docs/targets.md).
+row and the GPIO header, with four analog inputs), files in flash. It runs
+on its own or as an app under
+[Werkzeug Toolbelt](https://github.com/machdyne/werkzeug/tree/main/firmware/toolbelt),
+which keeps its files while other apps run (`-DWZ_FLASH_1MB=ON` for
+Toolbelt on 1MB boards). See [docs/targets.md](docs/targets.md).
 
 #### Blaustahl
 

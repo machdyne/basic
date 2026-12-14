@@ -1315,19 +1315,21 @@ RUN" "OK"
 rm -f basic24
 
 # ============================================================
-section "Werkzeug file area for every flash size"
+section "Werkzeug file area for every flash size, and for Toolbelt"
 # ============================================================
 
-gcc -std=gnu99 -Wall -o ZZLAYOUT targets/werkzeug/test/layout_test.c
-TOTAL=$((TOTAL + 1))
-if out=$(./ZZLAYOUT); then
-    echo -e "${GREEN}✓${NC} 1MB to 16MB, unknown chips, firmware too large"
-    PASSED=$((PASSED + 1))
-else
-    echo -e "${RED}✗${NC} Werkzeug file area: $out"
-    FAILED=$((FAILED + 1))
-fi
-rm -f ZZLAYOUT
+for v in "" "-DWZ_FLASH_1MB"; do
+    gcc -std=gnu99 -Wall $v -o ZZLAYOUT targets/werkzeug/test/layout_test.c
+    TOTAL=$((TOTAL + 1))
+    if out=$(./ZZLAYOUT); then
+        echo -e "${GREEN}✓${NC} 1MB to 16MB, unknown chips, firmware too large, the Toolbelt layout${v:+ ($v)}, Toolbelt's boot2"
+        PASSED=$((PASSED + 1))
+    else
+        echo -e "${RED}✗${NC} Werkzeug file area${v:+ ($v)}: $out"
+        FAILED=$((FAILED + 1))
+    fi
+    rm -f ZZLAYOUT
+done
 
 # ============================================================
 section "Sechs tool (simulated module)"

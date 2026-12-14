@@ -74,8 +74,11 @@ Open the BASIC port (`...-if00`) in a terminal.
 | 5.1 | Plug in, open the BASIC port | `///` (and `NOT FORMATTED` the first time) |
 | 5.2 | `FORMAT YES`, then `10 PRINT 1`, `SAVE T`, `DIR` | `T.BAS` |
 | 5.3 | Unplug and replug, `LOAD T`, `LIST` | the program is still there |
-| 5.4 | Reflash `werkzeug.uf2`, `DIR` | files survive a firmware update (they are in the upper half of the flash) |
-| 5.5 | On a Werkzeug with 1MB flash | `FORMAT YES`, then save programs until `DISK FULL`: about 500KB fit; the firmware still starts afterwards |
+| 5.4 | Reflash `werkzeug.uf2`, `DIR` | files survive a firmware update (they are at 128KB-1MB, after the firmware) |
+| 5.5 | `FORMAT YES`, then save programs until `DISK FULL` | about 880KB fit (the 1MB-board build: about 115KB); the firmware still starts afterwards |
+| 5.5a | Under Werkzeug Toolbelt (the `.uf2` in its `apps/`): start BASIC, `SAVE T`, start another app from the menu, then BASIC again, `DIR` | Toolbelt lists BASIC as runnable; `T.BAS` is still there (with `keep-data = on`); the WERKZEUG drive's files are unharmed |
+| 5.5b | A board with files from a build before Toolbelt support, without Toolbelt: flash the new `werkzeug.uf2` | `FILES IN THE OLD AREA: NOT KEPT UNDER TOOLBELT`, `DIR` shows the old files; after `FORMAT YES` and a replug, the new area (empty) |
+| 5.5c | `-DWZ_TOOLBELT=OFF` build on a V3C (4MB): `FORMAT YES`, `SAVE T`, `DIR` | `T.BAS` (the files at 2MB; this stopped the firmware before the 16MB flash limit in the build) |
 | 5.6 | `10 LED 1` / `RUN` | the green LED lights |
 | 5.7 | `10 PINS -,-,PP,-: OUT 3, 1` | PMOD pin 3 (GPIO15) high |
 | 5.8 | `10 PIN 9, PP: OUT 9, 1` | header GPIO0 high; `PIN 9, PP` lists as `PIN 9,PP` |
