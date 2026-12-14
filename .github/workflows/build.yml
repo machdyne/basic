@@ -1,6 +1,10 @@
 # Tests, firmware and printed documents for every push and pull request.
-# A tag starting with "v" (for example v1.0) also makes a release with all
-# of them attached.
+# A release, with all of them attached, comes from any of:
+#   - Actions > build > Run workflow, with a version (for example v1.2):
+#     tags the chosen branch's commit and publishes the release;
+#   - pushing a tag starting with "v" (git tag v1.2 && git push origin v1.2);
+#   - Releases > Draft a new release with a new tag starting with "v": the
+#     files are added to that release.
 #
 # ch32fun and the Pico SDK are pinned to the versions the firmware was
 # verified with; update them deliberately.
@@ -10,6 +14,12 @@ name: build
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release this commit as (for example v1.2; empty: only build)'
+        required: false
+        default: ''
 
 env:
   CH32FUN_COMMIT: 6b247c7c10f1a96c1f0117edc47a695e9b0ab538      # 2026-09-28
@@ -72,10 +82,15 @@ jobs:
           git -C "$RUNNER_TEMP/pico-sdk" checkout FETCH_HEAD
           git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/tinyusb
           echo "PICO_SDK_PATH=$RUNNER_TEMP/pico-sdk" >> "$GITHUB_ENV"
-      - name: Werkzeug
+      - name: Werkzeug (files kept by Werkzeug Toolbelt on 4MB boards; runs alone too)
         run: |
           cmake -S targets/werkzeug -B build/werkzeug -DPICO_BOARD=machdyne_werkzeug
           cmake --build build/werkzeug -j4
+      - name: Werkzeug, for Toolbelt on 1MB boards
+        run: |
+          cmake -S targets/werkzeug -B build/werkzeug-1mb -DPICO_BOARD=machdyne_werkzeug -DWZ_FLASH_1MB=ON
+          cmake --build build/werkzeug-1mb -j4
+          cp build/werkzeug-1mb/werkzeug.uf2 build/werkzeug-1mb/werkzeug-1mb.uf2
       - name: Blaustahl
         run: |
           cmake -S targets/blaustahl -B build/blaustahl
@@ -85,6 +100,7 @@ jobs:
           name: rp2040
           path: |
             build/werkzeug/werkzeug.uf2
+            build/werkzeug-1mb/werkzeug-1mb.uf2
             build/blaustahl/blaustahl.uf2
 
   docs:
@@ -110,8 +126,8 @@ jobs:
             getting-started-a4.pdf
 
   release:
-    name: release (tags starting with v)
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: release (a tag starting with v, or Run workflow with a version)
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.version, 'v')
     needs: [test, ls10, rp2040, docs]
     runs-on: ubuntu-24.04
     permissions:
@@ -121,12 +137,18 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: create the release
+      - name: create the release (or add the files to one made on GitHub)
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           find artifacts -type f -exec mv {} . \;
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --title "Machdyne BASIC $GITHUB_REF_NAME" --generate-notes \
-            ls10.bin ls11.bin werkzeug.uf2 blaustahl.uf2 sechsctl-linux-x86_64 \
-            machdyne-basic-sechs-a4.pdf getting-started-a4.pdf
+          FILES="ls10.bin ls11.bin werkzeug.uf2 werkzeug-1mb.uf2 blaustahl.uf2 sechsctl-linux-x86_64
+                 machdyne-basic-sechs-a4.pdf getting-started-a4.pdf"
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" --clobber $FILES
+          else
+            # (Run workflow: this also creates the tag, on the commit just built)
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Machdyne BASIC $VERSION" --generate-notes $FILES
+          fi
