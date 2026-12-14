@@ -429,10 +429,26 @@ static void adc_init(void) {
 // Sechs: A and B are the I2C target unless a program drives them, which
 // is refused once a master has addressed the module. (The pull-up
 // probe of the specification is not implemented, to fit the CH32V003.)
+#ifdef HW_PWM
+// PWM on C (PD6, TIM2 CH3) and D (PD5, TIM2 CH4): TIM2 remap 3 (CH32V003
+// "full remap", 2 bits at PCFR1[9:8]; CH32V00x: 3 bits at PCFR1[16:14]).
+// About 1 kHz, period 1023 counts, so a duty of 1023 is always high.
+// Register bits as numbers: the CH32V00x header lacks the TIM_ names.
+#define PWM_CC3E 0x0100             // CCER: channel 3 output enable
+void hw_pwm(uint8_t pin, uint16_t duty) {
+    (&TIM2->CH3CVR)[pin - 3] = duty;
+}
+#endif
+
 int hw_pin_mode(uint8_t pin, uint8_t mode) {
     uint8_t i = pin - 1;
 
     if (mode == PM_UART) return HW_ERR_UNSUPPORTED;   // not yet
+#ifdef HW_PWM
+    // leaving PWM: the timer channel stops driving the pin
+    if ((i == 2 || i == 3) && mode != PM_PWM)
+        TIM2->CCER &= ~(PWM_CC3E << 4 * (i - 2));
+#endif
 
     if (i < 2) {
         if (mode == PM_OD || mode == PM_PP) {
@@ -470,6 +486,24 @@ int hw_pin_mode(uint8_t pin, uint8_t mode) {
         GPIO_CNF_IN_ANALOG, GPIO_Speed_10MHz | GPIO_CNF_OUT_OD,
         GPIO_CNF_IN_FLOATING, GPIO_CNF_IN_FLOATING
     };
+#ifdef HW_PWM
+    if (mode == PM_PWM) {
+        RCC->APB1PCENR |= RCC_APB1Periph_TIM2;
+#ifdef CH32V00x
+        AFIO->PCFR1 = (AFIO->PCFR1 & ~(7 << 14)) | (3 << 14);
+#else
+        AFIO->PCFR1 |= 3 << 8;
+#endif
+        TIM2->PSC = FUNCONF_SYSTEM_CORE_CLOCK / 1023 / 1000 - 1;
+        TIM2->ATRLR = 1022;
+        TIM2->CHCTLR2 = 0x6060;             // channels 3, 4: PWM mode 1
+        TIM2->CTLR1 = 1;                    // counter on
+        (&TIM2->CH3CVR)[i - 2] = 0;         // starts low
+        TIM2->CCER |= PWM_CC3E << 4 * (i - 2);
+        pin_cfg(i, GPIO_Speed_10MHz | GPIO_CNF_OUT_PP_AF);
+        return 0;
+    }
+#endif
     if (mode == PM_AIN) adc_init();
     if (mode == PM_I2C) pin_port[i]->BSHR = 1 << pin_bit[i];   // released
     pin_cfg(i, cfg[mode]);

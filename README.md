@@ -266,7 +266,7 @@ zone). A `;` or `,` at the end keeps the cursor on the line:
 
 ### Pins
 
-The pins are numbered as on the Sechs/Zwölf connector: 1 (A), 2 (B),
+The pins are numbered as on the Sechs connector: 1 (A), 2 (B),
 3 (C) and 4 (D). A program declares how it uses them with `PINS`, which is
 also the module's Sechs pin declaration. Without `PINS`, a program has
 `PINS NET,NET,-,-`.

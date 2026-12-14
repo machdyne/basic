@@ -88,12 +88,17 @@ extern char basic_line[BASIC_LINE];
 #define PM_I2C   5      /* local I2C master (C = SCL, D = SDA) */
 #define PM_UART  6      /* UART to a peripheral (C = RX, D = TX) */
 #define PM_NET   7      /* Sechs I2C target (A and B) */
+#define PM_PWM   8      /* PWM output (C, D), where the target has HW_PWM */
 
 int hw_pin_mode(uint8_t pin, uint8_t mode);     /* HW_ERR_UNSUPPORTED */
 void hw_pin_write(uint8_t pin, uint8_t level);
 uint8_t hw_pin_read(uint8_t pin);
 int16_t hw_adc(uint8_t pin);                    /* 0-1023, -1 if none */
 void hw_led(uint8_t on);
+#ifdef HW_PWM
+/* PWM on pin 3 or 4: duty 0 (always low) to 1023 (always high) */
+void hw_pwm(uint8_t pin, uint16_t duty);
+#endif
 #ifdef HW_PROG_MODE
 void hw_prog_mode(void);    /* BOOT: restart in programming mode */
 #endif

@@ -208,6 +208,7 @@ pins=NET,NET,OD,AIN
 | `I2C` | I2C master (C=SCL, D=SDA) | C and D together |
 | `UART` | UART to a peripheral (C=RX, D=TX) | C and D together |
 | `NET` | Sechs I2C slave | A and B together (default) |
+| `PWM` | pulse-width modulated output (the program sets the duty) | C, D, if supported |
 
 The declaration SHOULD be readable over I2C without running the program
 (`pins` in INFO, Section 11.5). How a program states it is up to the

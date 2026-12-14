@@ -97,7 +97,7 @@ static const char cmd_names[] = "RUN LIST NEW SAVE LOAD DIR DEL TYPE FORMAT HELP
 
 /* pin mode names for PINS, indexed by PM_* */
 /* PINS mode names in PM_* order, separated by spaces */
-const char basic_pin_modes[] = "- IN OD PP AIN I2C UART NET ";
+const char basic_pin_modes[] = "- IN OD PP AIN I2C UART NET PWM ";
 
 static uint8_t program[MAX_PROG];
 #ifdef BASIC_PROFILE
@@ -448,8 +448,8 @@ static int tokenize(char *src, uint8_t *out) {
                 }
                 /* modes allowed on A/B and on C/D (bit = PM_*); NET on
                  * A and B together, I2C and UART on C and D together */
-                if (!((0x8F >> m[0]) & (0x8F >> m[1]) & (0x7F >> m[2]) &
-                      (0x7F >> m[3]) & 1) ||
+                if (!((0x8F >> m[0]) & (0x8F >> m[1]) & (0x17F >> m[2]) &
+                      (0x17F >> m[3]) & 1) ||
                     (m[0] == PM_NET) != (m[1] == PM_NET) ||
                     (m[2] == PM_I2C) != (m[3] == PM_I2C) ||
                     (m[2] == PM_UART) != (m[3] == PM_UART)) {
@@ -1104,7 +1104,11 @@ static void two_args(int16_t *a) {
 static int set_pins(const uint8_t *m) {
     int r = 0;
     for (uint8_t i = 0; i < 4; i++) {
+#ifdef HW_PWM
         int e = hw_pin_mode(i + 1, m[i]);
+#else
+        int e = m[i] == PM_PWM ? HW_ERR_UNSUPPORTED : hw_pin_mode(i + 1, m[i]);
+#endif
         if (e) r = e;
         else pins[i] = m[i];
     }
@@ -1303,6 +1307,13 @@ static int statement(void) {
         case TOK_OUT:
             two_args(ab);
             if (err || (p = pin_arg(ab[0])) < 0) break;
+#ifdef HW_PWM
+            /* PWM pins: duty 0-1023 */
+            if (pins[p] == PM_PWM) {
+                if ((uint16_t)ab[1] > 1023) err = E_RANGE;
+                else hw_pwm(p + 1, ab[1]);
+            } else
+#endif
             if (pins[p] != PM_OD && pins[p] != PM_PP) err = E_PIN;
             else hw_pin_write(p + 1, ab[1] != 0);
             break;
@@ -1668,6 +1679,12 @@ uint8_t hw_pin_read(uint8_t pin) {
 int16_t hw_adc(uint8_t pin) {
     return pin == 3 ? 300 : 400;
 }
+
+#ifdef HW_PWM
+void hw_pwm(uint8_t pin, uint16_t duty) {
+    printf("[PWM %u = %u]\n", pin, duty);
+}
+#endif
 
 void hw_led(uint8_t on) {
     (void)on;

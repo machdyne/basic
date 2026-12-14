@@ -11,6 +11,25 @@ starts, and how it is reached.
 | Blaustahl | none | none | 8KB F-RAM | yes |
 | Linux | simulated 1-4 | simulated | the current directory | no |
 
+## PWM (extension, in progress)
+
+An extension of BASIC 1, built with `HW_PWM` on targets that have it:
+
+- `PINS` accepts `PWM` on pins 3 and 4: `PINS NET,NET,PWM,PWM`. The pin is
+  a push-pull output and starts low.
+- `OUT p, d` on a `PWM` pin sets the duty from 0 (always low) to 1023
+  (always high), like `ADC`'s 0-1023. Other values are `OUT OF RANGE`.
+- About 1 kHz; both pins share one frequency.
+- `IN` and `ADC` on a `PWM` pin are `PIN NOT DECLARED`. When the program
+  stops, the pins become unused (the output stops).
+- On targets without it, `PWM` in `PINS` is `NOT SUPPORTED`.
+
+| Target | Status |
+|---|---|
+| LS10 | not available: about 200 bytes over the 16KB flash |
+| LS11 | yes (TIM2 channels 3 and 4 on PD6/PD5) |
+| Linux | `-DHW_PWM` prints the duty (`[PWM 3 = 512]`) |
+
 ## LS10 (Sechs module)
 
 A CH32V003 (16KB flash, 2KB RAM) with 8KB of F-RAM, on a
