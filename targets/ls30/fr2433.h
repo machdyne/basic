@@ -88,6 +88,20 @@
 #define MC_CONT     0x0020
 #define TACLR       0x0004
 
+// ---- Timer1_A3 (0x03C0): software PWM on C and D (HW_PWM) ----------------
+#define TA1CTL      REG16(0x03C0)
+#define TA1CCTL1    REG16(0x03C4)
+#define TA1CCTL2    REG16(0x03C6)
+#define TA1R        REG16(0x03D0)
+#define TA1CCR0     REG16(0x03D2)
+#define TA1CCR1     REG16(0x03D4)
+#define TA1CCR2     REG16(0x03D6)
+#define TA1IV       REG16(0x03EE)
+#define TASSEL_SMCLK 0x0200
+#define MC_UP       0x0010
+#define TAIE        0x0002
+#define CCIE        0x0010
+
 // ---- eUSCI_A1, UART (0x0520) --------------------------------------------
 #define UCA1CTLW0   REG16(0x0520)
 #define UCA1BRW     REG16(0x0526)

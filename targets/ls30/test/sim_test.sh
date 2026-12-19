@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 CROSS=${CROSS:-msp430-}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-OPTS="-DHW_PINS=8 -DHW_PROG_MODE -DSECHS_PROGRAM"
+OPTS="-DHW_PINS=8 -DHW_PROG_MODE -DSECHS_PROGRAM -DHW_PWM"
 
 # the session as a C string: lines end with CR, as typed
 python3 - test/session.bas "$T/sim_in.c" <<'PY'

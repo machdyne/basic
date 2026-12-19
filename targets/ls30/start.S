@@ -62,5 +62,18 @@ isr_uart:
         pop     r15
         reti
 
+; Every other interrupt (with HW_PWM, Timer1_A3's: software PWM). Its
+; address is unchanged; only what follows it may grow.
 isr_none:
+        push    r15
+        push    r14
+        push    r13
+        push    r12
+        push    r11
+        call    #none_isr
+        pop     r11
+        pop     r12
+        pop     r13
+        pop     r14
+        pop     r15
         reti

@@ -18,7 +18,7 @@
 TARGET ?= ls30
 TOOLCHAIN ?= gcc
 O ?= obj
-OPTS := -DHW_PINS=8 -DHW_PROG_MODE -DSECHS_PROGRAM
+OPTS := -DHW_PINS=8 -DHW_PROG_MODE -DSECHS_PROGRAM -DHW_PWM
 SRC := ls30.c fstore.c ../../basic.c ../../sechs/sechs.c
 
 ifeq ($(TOOLCHAIN),clang)

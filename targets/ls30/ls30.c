@@ -371,11 +371,84 @@ static void pin_gpio(uint8_t i) {
     if (adc_ch[i]) SYSCFG2 &= ~(1 << adc_ch[i]);
 }
 
+// P2OUT bits are changed outside interrupts in one instruction (bis.b,
+// bic.b): the PWM interrupt changes other bits of P2OUT, which a
+// read-modify-write in several instructions could undo.
+static inline void p2_set(uint8_t b) {
+    __asm__ volatile ("bis.b %0, &0x0203" : : "r"(b) : "memory");
+}
+static inline void p2_clr(uint8_t b) {
+    __asm__ volatile ("bic.b %0, &0x0203" : : "r"(b) : "memory");
+}
+
+#ifdef HW_PWM
+// ---- PWM on C (P2.5) and D (P2.6), in software ---------------------------
+//
+// The FR2433 has no timer outputs on P2.5 and P2.6, so Timer1_A3 drives
+// them from its interrupts: SMCLK (8 MHz), up mode, a period of 1023 x 8
+// counts (977 Hz, as the hardware PWM of LS10 and LS11: about 1 kHz). At
+// each event (the period's start, CCR1 for C, CCR2 for D) every running
+// pin is set from the count: high while TA1R is below its duty x 8 (CCR1,
+// CCR2). Taken from the count, an interrupt that comes late (after the
+// I2C or UART one) shortens a pulse, never inverts it. Duty 0 and 1023 are
+// plain levels with the channel's interrupt off; the timer stops when
+// neither pin runs. The interrupts arrive through isr_none (start.S), so
+// the vector table, the bootloader's password, is unchanged.
+
+#define PWM_SCALE 8
+static volatile uint8_t pwm_run;        // bit 0: C, bit 1: D
+
+static void pwm_update(void) {
+    uint16_t t = TA1R;
+    if (pwm_run & 1) {
+        if (t < TA1CCR1) P2OUT |= BIT5;
+        else P2OUT &= ~BIT5;
+    }
+    if (pwm_run & 2) {
+        if (t < TA1CCR2) P2OUT |= BIT6;
+        else P2OUT &= ~BIT6;
+    }
+}
+
+void hw_pwm(uint8_t pin, uint16_t duty) {
+    uint8_t c = pin - 3, m = 1 << c, b = c ? BIT6 : BIT5;
+    if (duty == 0 || duty >= 1023) {
+        pwm_run &= ~m;                  // first: the interrupt leaves it
+        (&TA1CCTL1)[c] = 0;
+        if (duty) p2_set(b);
+        else p2_clr(b);
+    } else {
+        (&TA1CCR1)[c] = duty * PWM_SCALE;
+        (&TA1CCTL1)[c] = CCIE;
+        pwm_run |= m;
+    }
+    if (!pwm_run) TA1CTL = 0;
+    else if (!(TA1CTL & MC_UP)) {
+        TA1CCR0 = 1023 * PWM_SCALE - 1;
+        TA1CTL = TASSEL_SMCLK | MC_UP | TACLR | TAIE;
+    }
+}
+#endif
+
+// Interrupts without a handler of their own (start.S, isr_none).
+void none_isr(void) {
+#ifdef HW_PWM
+    while (TA1IV) ;                     // clears TA1's flags, one per read
+    pwm_update();
+#endif
+}
+
 int hw_pin_mode(uint8_t pin, uint8_t mode) {
     uint8_t i = pin - 1, b = pin_bit[i];
 
-    if (mode == PM_UART || mode == PM_PWM) return HW_ERR_UNSUPPORTED;
+    if (mode == PM_UART) return HW_ERR_UNSUPPORTED;
     if (mode == PM_AIN && !adc_ch[i]) return HW_ERR_UNSUPPORTED;
+#ifdef HW_PWM
+    if (mode == PM_PWM && i != 2 && i != 3) return HW_ERR_UNSUPPORTED;
+    if (pin_mode[i] == PM_PWM) hw_pwm(pin, 0);  // leaving PWM: stopped, low
+#else
+    if (mode == PM_PWM) return HW_ERR_UNSUPPORTED;
+#endif
 
     if (i < 2) {
         if (mode == PM_OD || mode == PM_PP) {
@@ -408,7 +481,7 @@ int hw_pin_mode(uint8_t pin, uint8_t mode) {
         PIN_REG(i, PX_SEL1) |= b;
         SYSCFG2 |= 1 << adc_ch[i];
     }
-    if (mode == PM_PP) PIN_REG(i, PX_DIR) |= b;
+    if (mode == PM_PP || mode == PM_PWM) PIN_REG(i, PX_DIR) |= b;   // PWM starts low
     else PIN_REG(i, PX_DIR) &= ~b;
     PIN_REG(i, PX_OUT) &= ~b;           // OD and I2C: low when driven
     return 0;
@@ -446,8 +519,8 @@ int16_t hw_adc(uint8_t pin) {
 
 // The LED (P2.7): lit by a low pin.
 void hw_led(uint8_t on) {
-    if (on) P2OUT &= ~BIT7;
-    else P2OUT |= BIT7;
+    if (on) p2_clr(BIT7);
+    else p2_set(BIT7);
     P2DIR |= BIT7;
 }
 

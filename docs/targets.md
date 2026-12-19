@@ -29,7 +29,7 @@ An extension of BASIC 1, built with `HW_PWM` on targets that have it:
 |---|---|
 | LS10 | not available: about 200 bytes over the 16KB flash |
 | LS11 | yes (TIM2 channels 3 and 4 on PD6/PD5) |
-| LS30 | no: C and D have no timer outputs on the MSP430FR2433 |
+| LS30 | yes, in software (Timer1_A3 interrupts on P2.5/P2.6) |
 | Linux | `-DHW_PWM` prints the duty (`[PWM 3 = 512]`) |
 
 ## LS10 (Sechs module)
@@ -168,7 +168,13 @@ none there): `AIN` on pins 3 and 4 is `NOT SUPPORTED`; the analog inputs
 are pins 5-8 (`PIN 5, AIN`). The ADC has 10 bits. Rear pin 11 is RESETN,
 rear pin 12 (WPN on other modules) is an input with a pull-down. The LED
 is on P2.7, lit by a low pin. The thermistor (P1.1) is not reachable from
-BASIC yet. `PWM` is `NOT SUPPORTED`.
+BASIC yet. `PWM` on C and D is done in software, since the FR2433 has no
+timer outputs there: Timer1_A3 interrupts (about 1 kHz, 977 Hz) set and
+clear the pins, each by the timer count, so a late interrupt shortens a
+pulse but never inverts it. Duty 0 and 1023 are plain levels without
+interrupts. While a pin runs PWM the interrupts take about 3% of the CPU.
+The interrupts come through the firmware's spare interrupt entry, so the
+vector table (the bootloader's password) is the same as before.
 
 **Programming.** The FR2433's bootloader (BSL, in ROM, never erased)
 answers at 0x48 on A and B, through
