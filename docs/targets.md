@@ -26,7 +26,7 @@ An extension of BASIC 1, built with `HW_PWM` on targets that have it:
 
 | Target | Status |
 |---|---|
-| LS10 | not available: about 200 bytes over the 16KB flash |
+| LS10 | yes, with the size flags in targets/ls10/Makefile (32 bytes free with GCC 13.2, 280 with 15.2) |
 | LS11 | yes (TIM2 channels 3 and 4 on PD6/PD5) |
 | Linux | `-DHW_PWM` prints the duty (`[PWM 3 = 512]`) |
 
