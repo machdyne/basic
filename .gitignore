@@ -9,6 +9,8 @@ sechs_test_prog
 sechsctl
 sechs_sim
 bridge_host
+fstore_test
+obj/
 *.elf
 *.map
 *.bin

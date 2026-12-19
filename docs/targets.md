@@ -7,6 +7,7 @@ starts, and how it is reached.
 | Target | Pins | Analog inputs | Files | Runs `BOOT.BAS` at start-up |
 |---|---|---|---|---|
 | LS10, LS11 (Sechs modules) | 1-4 (LS11 1-7) | 3, 4 (LS11 3-7) | 8KB F-RAM, EEPROM | yes |
+| LS30 (Sechs module) | 1-8 | 5-8 | about 1.4KB of the chip's FRAM | yes |
 | Werkzeug | 1-24 | 21-24 | flash (896KB, kept by Werkzeug Toolbelt) | yes |
 | Blaustahl | none | none | 8KB F-RAM | yes |
 | Linux | simulated 1-4 | simulated | the current directory | no |
@@ -26,8 +27,9 @@ An extension of BASIC 1, built with `HW_PWM` on targets that have it:
 
 | Target | Status |
 |---|---|
-| LS10 | yes, with the size flags in targets/ls10/Makefile (32 bytes free with GCC 13.2, 280 with 15.2) |
+| LS10 | not available: about 200 bytes over the 16KB flash |
 | LS11 | yes (TIM2 channels 3 and 4 on PD6/PD5) |
+| LS30 | no: C and D have no timer outputs on the MSP430FR2433 |
 | Linux | `-DHW_PWM` prints the duty (`[PWM 3 = 512]`) |
 
 ## LS10 (Sechs module)
@@ -135,6 +137,101 @@ ch32fun checkout (`targets/ls10/ch32fun`). Flashing: a WCH-LinkE
 (`make flash`), or Werkzeug through the socket with no wires:
 `sechsctl -d ... program 0x0c`, then within 10 seconds
 `sechsctl -d ... -s flash ls11.bin` ([ch32prog.md](ch32prog.md)).
+
+## LS30 (Sechs module)
+
+An MSP430FR2433 (15KB of FRAM for code, 512 bytes of information FRAM,
+4KB of RAM) with a 32 kHz crystal and a thermistor, on the Zwölf
+footprint: the LS3 V0 boards. The firmware and the files share the FRAM.
+It is programmed and updated through the chip's bootloader on pins A and
+B, with no wires but the socket's. **Not yet tested on hardware:** the
+interpreter, the file store and the start-up have run on a simulator
+(below), and the bootloader on a module (programming, reading back); the
+rescue window has run on the simulator, and machprog's
+`examples/ls30-blink` tries it on a module.
+
+**Pins.**
+
+| Pin | Where | Uses |
+|---|---|---|
+| 1 (A) | P1.3 | the Sechs bus (SCL); the bootloader's SCL |
+| 2 (B) | P1.2 | the Sechs bus (SDA); the bootloader's SDA |
+| 3 (C) | P2.5 | `I2C` SCL, the UART console (receives) |
+| 4 (D) | P2.6 | `I2C` SDA, the UART console (transmits) |
+| 5 (E) | P1.4, rear pin 7 | `IN`, `PP`, `OD`, `AIN` (A4) |
+| 6 (F) | P1.6, rear pin 8 | `IN`, `PP`, `OD`, `AIN` (A6) |
+| 7 (G) | P1.5, rear pin 9 | `IN`, `PP`, `OD`, `AIN` (A5) |
+| 8 (H) | P1.7, rear pin 10 | `IN`, `PP`, `OD`, `AIN` (A7) |
+
+Unlike LS10 and LS11, **C and D have no analog inputs** (the FR2433 has
+none there): `AIN` on pins 3 and 4 is `NOT SUPPORTED`; the analog inputs
+are pins 5-8 (`PIN 5, AIN`). The ADC has 10 bits. Rear pin 11 is RESETN,
+rear pin 12 (WPN on other modules) is an input with a pull-down. The LED
+is on P2.7, lit by a low pin. The thermistor (P1.1) is not reachable from
+BASIC yet. `PWM` is `NOT SUPPORTED`.
+
+**Programming.** The FR2433's bootloader (BSL, in ROM, never erased)
+answers at 0x48 on A and B, through
+[machprog](https://github.com/machdyne/machprog) (`machprog msp430`,
+docs/msp430.md there). The TEST pin cannot be reached on the LS30, so the
+firmware itself is the way back into the bootloader:
+
+- **The rescue window.** For about 300 ms after every reset, before
+  anything else, the module answers at 0x48 and starts the bootloader for
+  any master that addresses it there. machprog waits for a bootloader (10
+  s): start it, then plug the module in. This works whatever the rest of
+  the firmware does.
+- **`BOOT`** at a console, or the Sechs **`PROGRAM`** command (CONTROL
+  0x06, `machprog sechs program ADDR`), starts the bootloader at once.
+
+The bootloader answers for about 10 s without traffic, then sleeps until
+the module is powered off and on. Its password is the firmware's
+interrupt vectors, which are the same in every LS30 BASIC build: any
+`ls30.hex` unlocks any LS30 running BASIC.
+
+```
+$ machprog msp430 flash ls30.hex                      # a new module (asks to erase it)
+$ machprog msp430 flash ls30.hex --password ls30.hex  # an update: the files stay
+```
+
+**Start-up.** The rescue window (300 ms: only 0x48 is answered, nothing
+is driven), then as LS10: the boot window (600 ms), then `BOOT.BAS`.
+
+**Consoles, Sechs registers.** As LS11: the UART console at 115200 baud on
+C and D, the I2C console, INFO `mod=LS30`, CAPS bit 7 (programming mode),
+CONTROL 0x06 (the bootloader). The address is kept in the information
+FRAM. STATUS has no degraded bit.
+
+**Files.** In the FRAM between the end of the firmware and the vectors:
+about 1,400 bytes with msp430-gcc, 500 with clang (`make` says how many),
+at most 7 files. Power-cut safe: a file being replaced is the old one or
+the new one, an `APPEND` keeps every write (the file store, fstore.c,
+tested with a power cut before every FRAM write). A blank module formats
+itself. Replacing a file needs room for both copies; if there is not, the
+old copy is dropped first. Files sit at the top of the FRAM, so a
+firmware update keeps them unless the new firmware is large enough to
+reach them; erasing the chip (a flash without `--password`) deletes them.
+
+**Clocks.** The CPU at 8 MHz from the DCO (its FLL on the internal 32 kHz
+reference); `WAIT` and `SLEEP` count the 32 kHz crystal (the internal
+reference if the crystal does not run).
+
+**Building.** `targets/ls30`, with no device files (`fr2433.h`,
+`ls30.ld`, `start.S`): `make` with TI's msp430-gcc (msp430-elf-gcc), or
+`make TOOLCHAIN=clang` with clang and the msp430 binutils (Ubuntu: `apt
+install clang binutils-msp430`). The output is `ls30.hex`.
+
+**Tests.** `make fstore_test` (the file store, with power cuts; also in
+`make test`). `make ls30-sim-test` (needs clang, the binutils and
+mspdebug): the multiplication and division helpers, and a BASIC session
+(programs, files, errors) typed at the firmware on mspdebug's simulator,
+compared with the Linux build.
+
+**To confirm on hardware:** the Sechs I2C target (the interrupt handler:
+the simulator has no peripherals), the UART console, the clock set-up and
+the crystal, the ADC, the LED, `BOOT` and `PROGRAM`, and the rescue window
+(first with machprog's `examples/ls30-blink`, which falls back to the
+bootloader by itself).
 
 ## Werkzeug
 

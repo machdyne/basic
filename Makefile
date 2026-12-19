@@ -48,8 +48,20 @@ fs_nor_test: fs/test/fs_test.c fs/fs.c fs/fs.h
 	gcc -std=gnu99 -Wall -Wextra -O2 -DFS_NOR -DFS_MAX_BLOCKS=512 \
 		-o fs_nor_test fs/test/fs_test.c fs/fs.c
 
-test: basic basic_ext basic_fs fs_test fs_nor_test sechs_test sechsctl sechs_sim bridge_host ch32prog_test
+# the LS30's FRAM file store (targets/ls30/fstore.c), with power cuts
+fstore_test: targets/ls30/fstore.c targets/ls30/fstore.h targets/ls30/test/fstore_test.c targets/ls30/test/fstore_host.h fs/fs.h
+	gcc -std=gnu99 -Wall -Wextra -O1 -g -fsanitize=address,undefined -DFST_HOST \
+		-Itargets/ls30/test -o fstore_test targets/ls30/test/fstore_test.c targets/ls30/fstore.c
+
+# the LS30 firmware on mspdebug's simulator (needs clang, msp430 binutils,
+# mspdebug: not part of `make test`)
+ls30-sim-test:
+	bash targets/ls30/test/mspabi_test.sh
+	bash targets/ls30/test/sim_test.sh
+
+test: basic basic_ext basic_fs fs_test fs_nor_test sechs_test sechsctl sechs_sim bridge_host ch32prog_test fstore_test
 	./fs_test
+	./fstore_test
 	./fs_nor_test
 	./ch32prog_test
 	./sechs_test
@@ -57,8 +69,9 @@ test: basic basic_ext basic_fs fs_test fs_nor_test sechs_test sechsctl sechs_sim
 	./sechs_test_prog
 	bash testsuite.sh
 
-test-quick: basic basic_ext basic_fs fs_test fs_nor_test sechs_test sechsctl sechs_sim bridge_host ch32prog_test
+test-quick: basic basic_ext basic_fs fs_test fs_nor_test sechs_test sechsctl sechs_sim bridge_host ch32prog_test fstore_test
 	./fs_test quick
+	./fstore_test quick
 	./fs_nor_test quick
 	./ch32prog_test
 	./sechs_test
@@ -74,6 +87,6 @@ guide: tools/poster/guide.py docs/guide.md
 	python3 tools/poster/guide.py --html guide.html --pdf guide.pdf
 
 clean:
-	rm -f poster.html poster.pdf guide.html guide.pdf ch32prog_test basic basic_fs fs_test fs_nor_test sechs_test sechsctl sechs_sim bridge_host
+	rm -f poster.html poster.pdf guide.html guide.pdf ch32prog_test basic basic_fs fs_test fs_nor_test sechs_test sechsctl sechs_sim bridge_host fstore_test
 
-.PHONY: test test-quick clean
+.PHONY: test test-quick clean ls30-sim-test

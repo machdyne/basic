@@ -25,6 +25,7 @@ Planned work is described in [docs/plan.md](docs/plan.md).
   * [Blaustahl](https://github.com/machdyne/blaustahl)
   * [Zwölf LS10A](https://machdyne.com/product/zwolf-ls10/)
   * Zwölf LS11A (in development)
+  * LS30, MSP430FR2433 (in development)
 
 ## Building
 
@@ -66,6 +67,22 @@ toolchain (no installation, measured: 14.2 and 15.2 fit):
 ```bash
 $ make PREFIX=$HOME/xpack-riscv-none-elf-gcc-15.2.0-1/bin/riscv-none-elf
 ```
+
+
+### LS30
+```bash
+$ cd targets/ls30
+$ make                      # ls30.hex, with TI's msp430-gcc (msp430-elf-gcc)
+$ make TOOLCHAIN=clang      # or with clang and binutils-msp430 (Ubuntu)
+$ machprog msp430 flash ls30.hex
+```
+
+No device files are needed. The firmware and the module's files share
+the chip's 15KB of FRAM; `make` says how much is left for files. The
+module is programmed through its bootloader on the Sechs pins
+([machprog](https://github.com/machdyne/machprog)); see
+[docs/targets.md](docs/targets.md). `make fstore_test` tests its file
+store; `make ls30-sim-test` runs the firmware on mspdebug's simulator.
 
 ### RP2040 (Werkzeug / Blaustahl)
 
